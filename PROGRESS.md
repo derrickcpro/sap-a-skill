@@ -9,6 +9,145 @@ every decision in this repo without re-reading the code.
 
 ---
 
+## 2026-08-13 · Phase 3 · teach-back chat, verified in browser
+
+**Phase:** Phase 3 — The conversation (`ChatScreen` + `MessageBubble` + the two
+serverless functions) · **complete**
+**Branch:** `phase-3-chat`. All of Phase 3 is still **uncommitted** — `api/`,
+`ChatScreen.jsx`, `MessageBubble.jsx`, and `check-classify.mjs` are untracked.
+**Prompt I gave:** "Implement Phase 3 — the teach-back conversation. Build
+`ChatScreen` and `MessageBubble` plus the two Vercel serverless functions per
+Section 6's contracts. Three facts about the current model, verified against
+Anthropic's docs — do not work from memory: model ID is `claude-sonnet-5`;
+thinking is on by default so the content array can contain thinking blocks,
+never read `content[0]`; non-default sampling parameters are rejected, do not
+send temperature. Key read only from `process.env.ANTHROPIC_API_KEY`. Cap
+history at 30 turns, reject oversized bodies, parse the classifier defensively,
+keep the user's message on screen with a retry if a request fails, and save
+nothing unless End session is clicked." Then, across three follow-ups: split the
+models (Haiku for chat, Sonnet for classify), replace the session shape with
+three phases plus affirmation and refinement rules, and resolve the Phase 3
+conflict rather than threading it.
+
+### Changed
+
+- `api/` (untracked) — `_claude.js` one call to the Anthropic API, model and
+  tuning per caller; `_http.js` POST-only + 100 KB body cap + 30-turn cap;
+  `chat.js` → `{ reply }`; `classify.js` → `{ type, summary }`
+- `src/components/ChatScreen.jsx`, `MessageBubble.jsx` (untracked) — screen 3
+- `src/App.jsx` (+35) — third screen, `recentSummaries`, `handleGrew` lands on the tree
+- `src/components/TreeView.jsx` (26 changed) — "Talk to your sapling" enabled
+- `src/styles/index.css` (+38) — typing dots
+- `eslint.config.js` (+10) — Node scope for `api/**`, the only place `process` is legal
+- `scripts/check-classify.mjs` (untracked) + `package.json` — 14 parser cases
+- `README.md` (+60), `CLAUDE.md` (+40) — `vercel dev` documented in both
+
+### Decisions
+
+- **Two models, split by where latency lands.** `claude-haiku-4-5-20251001` for
+  chat (latency is felt in conversation; a 1–3 sentence reply does not need a
+  frontier model) and `claude-sonnet-5` for classify (runs behind the 1.4s
+  farewell, so its latency is invisible, and major-vs-minor is a real judgment
+  that shapes the tree permanently). Costs: two models to keep track of, two
+  sets of API rules, and conversation quality now rests on the cheaper one — if
+  the sapling feels dim, this is the first thing to reconsider, not the prompt.
+- **The tuning moved out of `_claude.js` because the two models disagree about
+  valid requests.** Haiku 4.5 **rejects `output_config.effort` with a 400** and
+  is pre-adaptive (thinking is off when the field is omitted); Sonnet 5 has
+  thinking on by default and accepts effort. The shared caller now omits both
+  fields unless a caller passes them. Sending one model's tuning to the other
+  would have 400'd on the first message.
+- **Thinking off on both calls.** `max_tokens` caps thinking and visible text
+  *together*, so a 512-token budget could be spent entirely on reasoning and
+  return an empty bubble. Cost: shallower replies than the models can give; the
+  `type === 'text'` block filter stays regardless, so turning it back on is one
+  line and cannot break the reply.
+- **Raw `fetch`, not `@anthropic-ai/sdk`.** Two calls do not justify a
+  dependency. Costs: hand-rolled error mapping, no types, and I own the request
+  shape if the API changes.
+- **`/api/classify` answers 200 even when it fails**, with `minor`, so the caller
+  has no failure branch and a finished session can never be lost. Costs: a real
+  outage is invisible from the client and every session quietly becomes a leaf —
+  the only signal is the server log.
+- **Structured outputs (`output_config.format`) considered and rejected.** Sonnet
+  5 supports schema-constrained JSON, which would make a malformed
+  classification impossible. Rejected because the fallback path has to exist
+  anyway for 500s, timeouts and refusals, so a schema would delete the
+  fence-stripping but not the error handling — and Section 6b specifies
+  defensive parsing. Cost: ~40 lines of parser a schema would have made
+  unnecessary, now covered by `npm run check:classify`.
+- **A synthetic opening turn.** The Messages API requires `messages[0]` to be a
+  user turn but the sapling speaks first, so the server injects
+  `(Your owner has just walked up to your pot.)`. Never displayed, never stored.
+  Cost: invisible scaffolding that needs explaining to a reviewer.
+- **Nothing saved without "End session"** — no autosave, no `beforeunload`; an
+  empty session saves nothing and leaves silently. The stored transcript also
+  excludes the farewell, which is interface rather than teaching. Costs: a
+  browser crash mid-conversation loses everything, by design; and a replayed
+  session will not look identical to what was on screen.
+- **The prompt runs a three-phase session** (document → recall → stretch), with
+  gap-*noticing* separated from gap-*raising*: a wrong statement gets a gentle
+  probe now, a missing piece is held to the end and framed as the sapling's
+  curiosity, one per session. Costs: the model infers its own phase from the
+  transcript every turn with no state to help it, and "skip Phase 3 if they were
+  hesitant at any point" asks it to remember hesitancy across a whole
+  conversation. Expect drift in long sessions — deliberately not fixed yet.
+- **Phase 3 asks the learner to find their own edge**, rather than the sapling
+  reaching into adjacent territory. The earlier draft pulled directly against
+  "never add facts they didn't teach you" and left the model refereeing that
+  line every stretch turn; sourcing the stretch from their own material removes
+  the conflict instead of managing it. Cost: a comfortable but unimaginative
+  learner now gets no stretch at all, because the sapling cannot supply one.
+- **Two empty-handed cases kept separate.** Nothing prepared → ask something
+  small (what confused you, what did you try, what did you read). Blanked on
+  something just asked → reassure only. Cost: a near-duplicate pair of rules the
+  model has to tell apart; merging them, which I did once, deletes the probe that
+  keeps a "nothing to report" visit from dying in silence.
+
+### Verified
+
+- lint: clean (`eslint .`, exit 0) · build: succeeds (166.48 kB / 54.24 kB gzip)
+- `npm run check:classify`: 14/14 — fences, chatty preambles, truncated JSON,
+  wrong field types, arrays, `null`, `undefined`. Every path returns a value that
+  will satisfy the `check (classification in ('major','minor'))` constraint
+  Phase 4 adds
+- `npm run check:tree`: 6/6, unchanged
+- `ANTHROPIC_API_KEY`, `api.anthropic.com`, `x-api-key`, and both model ids
+  appear **zero** times in `src/` and zero times in `dist/`
+- **ran the app (by me, not the assistant): `vercel dev`, held a real
+  conversation with a sapling, ended the session, watched a branch grow, and
+  confirmed it persisted across a refresh.** This is what moves Phase 3 from
+  built to complete; everything above it is command output.
+- commits: **none.** Phase 3 is entirely uncommitted on `phase-3-chat`.
+
+### Not done / next
+
+- Commit and push Phase 3, then merge `phase-3-chat` to `main`.
+- Watch for phase drift in a longer session before adding any client-side phase
+  tracking. Deliberately deferred.
+- Rate limiting on both routes is Phase 7, per Section 8.
+- Phase 4 (Supabase + auth) is next. `storage.js` signatures are unchanged by
+  this phase, which is the swap staying cheap as designed.
+
+### Ask Claude about
+
+- **`git status` lists files this phase has no reason to touch** — `storage.js`,
+  `treeLayout.js`, `seededRandom.js`, `PotShelf.jsx`, `TreeSVG.jsx`,
+  `DebugPanel.jsx`, `.gitignore` — and `git diff --stat` does not show them.
+  Phase 2 files modified relative to a commit that supposedly contains them.
+  Read the diff before committing rather than trusting my file list.
+- **Dating.** This entry is headed with today's date, but the two commits made
+  earlier are dated 2026-07-29, which implies a two-week gap that did not
+  happen. One of the two clocks is wrong; worth a look before it propagates.
+- **The prompt is now long** and runs on the cheaper model. If the sapling drifts
+  between phases or starts quizzing during documentation, suspect prompt length
+  on Haiku before suspecting the phase rules.
+- Both `_claude.js` and `_http.js` rely on the leading underscore to stay off the
+  network. That is a Vercel convention, not something the code enforces — worth
+  confirming on the first real deploy that neither is reachable.
+
+---
+
 ## 2026-07-29 · Phase 2 follow-up · TreeView resize fix
 
 **Phase:** Phase 2 — layout correction to the tree view · **complete, merged to

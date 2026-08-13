@@ -1,24 +1,32 @@
-# SkillTree — Phase 1
+# SkillTree
 
 A cozy, private learning diary. Each skill you are learning is a sapling in a pot inside a
 warm room. You do not write journal entries — you _teach_ your sapling what you learned, and
 it grows from the explaining.
 
-**Phase 1 scope:** the room, the shelf, and planting. No chat, no LLM, no database yet.
-
 ## Running it
+
+> **Use `vercel dev`, not `npm run dev`.** The teach-back chat calls two serverless
+> functions under `/api`. Vite does not serve those, so `npm run dev` returns 404 for every
+> message and the sapling looks broken. This trips up everyone who clones the repo.
 
 ```bash
 npm install
-npm run dev
+echo "ANTHROPIC_API_KEY=sk-ant-..." > .env.local
+vercel dev
 ```
 
-Then open the printed localhost URL. Nothing else to configure — Phase 1 stores everything in
-your browser's localStorage, so there are no keys and no accounts.
+`vercel dev` needs the Vercel CLI (`npm i -g vercel`). `.env.local` is gitignored; the key is
+read only in `api/`, server-side, and appears nowhere under `src/` or in the built bundle.
+
+`npm run dev` is still fine for everything except the chat — the room, planting, and the tree
+view all work without a key.
 
 ```bash
-npm run build     # production build into dist/
-npm run preview   # serve the build locally
+npm run build           # production build into dist/
+npm run preview         # serve the build locally
+npm run check:tree      # tree geometry: determinism, bounds, derivation rule
+npm run check:classify  # the classifier's defensive parsing
 ```
 
 ## What works
@@ -26,26 +34,43 @@ npm run preview   # serve the build locally
 - A layered SVG room: wall, window with sky and hills, wooden floor. No raster images.
 - An empty pot. Tap it and it opens a name field (1–50 characters).
 - Naming a skill plants a sapling; its sprout unfurls with a short scale animation.
-- A shelf listing every planted sapling with its session count.
+- A shelf listing every planted sapling, each drawing its own tree in miniature.
+- A tree view: the tree at full size, derived entirely from its session history.
+- A teach-back chat. The sapling opens, asks one question at a time, and ending the session
+  classifies it as a breakthrough or a small step — a branch or a leaf — and grows the tree.
 - Everything survives a reload.
 
-Clicking a pot on the shelf shows a placeholder notice. The tree view is the next phase, and
-that click is the seam it will attach to.
+**Not yet verified in a browser:** the chat end-to-end. Built and passing its checks, but no
+one has held a real conversation with a sapling yet.
 
 ## Files
 
 ```
+api/                          # Vercel serverless functions — the only place the key exists
+├── _claude.js                # the single call to the Anthropic API
+├── _http.js                  # POST-only, size cap, 30-turn cap (Section 6c)
+├── chat.js                   # POST /api/chat    -> { reply }
+└── classify.js               # POST /api/classify -> { type, summary }
 src/
-├── App.jsx                   # owns tree state, loads the room, one screen so far
+├── App.jsx                   # owns tree state, routes between three screens
 ├── lib/
-│   └── storage.js            # localStorage today, Supabase later — same four functions
+│   ├── storage.js            # localStorage today, Supabase later — same functions
+│   ├── treeLayout.js         # pure: ordered sessions -> branch and leaf geometry
+│   └── seededRandom.js       # deterministic jitter, seeded per session id
 ├── components/
 │   ├── RoomBackdrop.jsx      # wall, window, floor
 │   ├── HomeScreen.jsx        # greeting, shelf, planting flow
-│   ├── PotShelf.jsx          # the grid of pots
-│   └── TreeSVG.jsx           # pot, plus a sprout when planted
+│   ├── PotShelf.jsx          # the grid of pots, each a miniature tree
+│   ├── TreeSVG.jsx           # renders whatever treeLayout derives
+│   ├── TreeView.jsx          # one tree, full size
+│   ├── ChatScreen.jsx        # the teach-back
+│   ├── MessageBubble.jsx     # one line of the conversation
+│   └── DebugPanel.jsx        # dev-only; dropped from production builds
 └── styles/index.css          # design tokens (@theme) and animations
 ```
+
+Files under `api/` beginning with `_` are helpers, not routes — Vercel serves every other
+file in that directory as an endpoint.
 
 ## The storage decision
 
@@ -86,6 +111,5 @@ All of it is disabled under `prefers-reduced-motion`.
 
 ## Not built yet
 
-Tree view, teach-back chat, LLM classification, procedural branch and leaf geometry, Supabase
-auth and persistence, demo mode. Out of scope entirely: streaks, points, badges, social
-features, monthly summaries.
+Supabase auth and persistence, session history in the tree view, rate limiting on the two API
+routes. Out of scope entirely: streaks, points, badges, social features, monthly summaries.

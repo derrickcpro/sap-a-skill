@@ -28,4 +28,14 @@ export default [
       'no-unused-vars': ['warn', { varsIgnorePattern: '^[A-Z_]' }],
     },
   },
+
+  // The serverless functions run on Node, not in the browser. They are the only
+  // place `process.env` is legal — that is where the Anthropic key is read, and
+  // the browser globals above would flag it as undefined.
+  {
+    files: ['api/**/*.js', 'scripts/**/*.mjs'],
+    languageOptions: {
+      globals: { ...globals.node },
+    },
+  },
 ];

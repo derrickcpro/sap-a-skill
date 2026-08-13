@@ -5,12 +5,20 @@ import { growthStage } from '../lib/treeLayout.js';
 /**
  * Screen 2 — one tree, full size.
  *
- * Deliberately thin for now. Session history arrives in Phase 5, and the
- * "Talk to your sapling" button is disabled: it is the seam Phase 3 attaches to,
- * shown rather than hidden so the shape of the screen is already right and the
- * next phase only has to wire an onClick.
+ * Deliberately thin for now — session history arrives in Phase 5. The
+ * "Talk to your sapling" button was the seam Phase 3 attached to: it shipped
+ * disabled in Phase 2 so the shape of the screen was already right, and turning
+ * it on cost exactly one onClick.
  */
-export default function TreeView({ tree, sessions, newSessionId, onBack, onGrew, onCleared }) {
+export default function TreeView({
+  tree,
+  sessions,
+  newSessionId,
+  onBack,
+  onTalk,
+  onGrew,
+  onCleared,
+}) {
   const count = sessions.length;
 
   // pb-28 rather than pb-36: 144px of bottom padding was most of the reason this
@@ -59,12 +67,14 @@ export default function TreeView({ tree, sessions, newSessionId, onBack, onGrew,
       <div className="mt-6 flex flex-col items-center gap-2">
         <button
           type="button"
-          disabled
-          className="rounded-cozy bg-sage px-6 py-3 font-semibold text-cream shadow-soft disabled:cursor-not-allowed disabled:opacity-45"
+          onClick={onTalk}
+          className="rounded-cozy bg-sage px-6 py-3 font-semibold text-cream shadow-soft transition duration-200 ease-out hover:bg-sage/90 active:translate-y-px"
         >
           Talk to your sapling
         </button>
-        <p className="text-xs text-bark">The teach-back conversation arrives next phase.</p>
+        <p className="text-xs text-bark">
+          {count === 0 ? 'Teach it the first thing you learned.' : 'Teach it something new.'}
+        </p>
       </div>
 
       {/* Vite substitutes a literal `false` here in a production build, so both

@@ -132,6 +132,44 @@
   animation: sway 7s ease-in-out infinite alternate;
 }
 
+/* The sapling composing a reply. Three dots is a small lie about what is
+   happening — nothing is being typed — but it is the one everyone reads
+   instantly, and a spinner in a warm room looks like a loading screen. */
+@keyframes typing-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+
+.typing {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px 0;
+}
+
+.typing span {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--color-sage);
+  animation: typing-dot 1.3s ease-in-out infinite;
+}
+
+.typing span:nth-child(2) {
+  animation-delay: 0.18s;
+}
+
+.typing span:nth-child(3) {
+  animation-delay: 0.36s;
+}
+
 @keyframes rise {
   from {
     opacity: 0;

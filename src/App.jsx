@@ -2,13 +2,16 @@ import { useEffect, useState } from 'react';
 import RoomBackdrop from './components/RoomBackdrop.jsx';
 import HomeScreen from './components/HomeScreen.jsx';
 import TreeView from './components/TreeView.jsx';
+import ChatScreen from './components/ChatScreen.jsx';
 import { getTrees, getSessions, createTree } from './lib/storage.js';
+
+/** How many past summaries the sapling is given for continuity (Section 6a). */
+const RECENT_SUMMARY_COUNT = 5;
 
 /**
  * App root.
  *
- * Two screens now, so still no router — a screen name in state is enough, and
- * the chat screen slots in next to it in Phase 3.
+ * Three screens now, so still no router — a screen name in state is enough.
  *
  * State lives here rather than in HomeScreen because the shelf, the planting
  * flow, and the tree view all need the same tree list. One owner, passed down.
@@ -95,6 +98,9 @@ export default function App() {
     const rows = await getSessions(session.tree_id);
     setSessionsByTree((prev) => ({ ...prev, [session.tree_id]: rows }));
     setNewSessionId(session.id);
+    // Whether the chat or the debug panel produced the session, the place to
+    // land afterwards is the tree, watching the new growth animate in.
+    setScreen('tree');
   }
 
   function handleCleared(treeId) {
@@ -103,6 +109,15 @@ export default function App() {
   }
 
   const openTree = trees.find((t) => t.id === openTreeId) ?? null;
+
+  /**
+   * The last few session summaries, oldest first, for conversational
+   * continuity. Sessions are already stored oldest-first, so this is a tail.
+   */
+  const recentSummaries = (sessionsByTree[openTreeId] ?? [])
+    .map((s) => s.summary)
+    .filter((s) => typeof s === 'string' && s.trim().length > 0)
+    .slice(-RECENT_SUMMARY_COUNT);
 
   return (
     <div className="relative min-h-dvh">
@@ -123,12 +138,26 @@ export default function App() {
 
       {/* A tree can vanish from under an open view (cleared storage, a future
           delete), so fall back to the room rather than rendering a blank screen. */}
-      {screen === 'tree' && openTree ? (
+      {screen === 'chat' && openTree ? (
+        <ChatScreen
+          // Remounting per tree guarantees a fresh conversation: no state from
+          // the last sapling can leak into this one.
+          key={openTree.id}
+          tree={openTree}
+          recentSummaries={recentSummaries}
+          onGrew={handleGrew}
+          onCancel={() => setScreen('tree')}
+        />
+      ) : screen === 'tree' && openTree ? (
         <TreeView
           tree={openTree}
           sessions={sessionsByTree[openTree.id] ?? []}
           newSessionId={newSessionId}
           onBack={handleBackToRoom}
+          onTalk={() => {
+            setNewSessionId(null);
+            setScreen('chat');
+          }}
           onGrew={handleGrew}
           onCleared={handleCleared}
         />

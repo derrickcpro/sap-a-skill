@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "check:tree": "node scripts/check-determinism.mjs"
+    "check:tree": "node scripts/check-determinism.mjs",
+    "check:classify": "node scripts/check-classify.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",

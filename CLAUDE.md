@@ -10,11 +10,20 @@ Section 2 Global Rules on every task.
 ## Commands
 
 ```bash
-npm run dev      # vite dev server
+vercel dev       # THE ONE TO USE from Phase 3 on — Vite + the /api routes
+npm run dev      # vite only; /api/* returns 404, so the chat cannot work
 npm run build    # production build
 npm run lint     # eslint — must be clean before committing
 npm run format   # prettier
+npm run check:tree      # tree geometry: determinism, bounds, derivation rule
+npm run check:classify  # the classifier's defensive parsing
 ```
+
+**`npm run dev` cannot run the chat.** Vite does not serve `/api`, so every
+message returns a 404 that reads like a broken sapling. Use `vercel dev`, which
+runs the Vite dev server and the serverless functions together. It needs
+`ANTHROPIC_API_KEY` in `.env.local` (gitignored — the key never goes in the repo
+or in any file under `src/`).
 
 ## Architecture
 
@@ -76,12 +85,29 @@ Then commit and push it, so the chat assistant can read it from GitHub.
   Geometry verified by `npm run check:tree`; appearance verified by me in the
   browser — all four growth stages, identical render after a refresh, and the
   shelf miniatures.
-- **Phase 3 — chat + serverless proxy: next.** `api/chat.js` and
-  `api/classify.js` per Section 6, plus `ChatScreen` and `MessageBubble`. Two
-  seams are already in place: the disabled "Talk to your sapling" button in
-  `TreeView`, and `App.handleGrew(session)`, which is exactly what the
-  end-of-session save should call.
-- **Phase 4 — Supabase persistence & auth: not started.**
+- **Phase 3 — chat + serverless proxy: complete, verified in a browser by me.**
+  `api/chat.js`, `api/classify.js`, `api/_claude.js`, `api/_http.js`,
+  `ChatScreen`, `MessageBubble`, and the wiring through `App.handleGrew`.
+  Verified under `vercel dev`: a real conversation, ended the session, watched a
+  branch grow, confirmed it persisted across a refresh. Geometry and the
+  classifier's parsing are covered by `npm run check:tree` and
+  `npm run check:classify`; the key and both model ids are absent from `src/` and
+  from the production bundle. **Still uncommitted on `phase-3-chat`.**
+  - **Two models, split by where latency lands.**
+    `claude-haiku-4-5-20251001` for `api/chat.js`: latency is felt in
+    conversation, and a 1–3 sentence reply does not need a frontier model.
+    `claude-sonnet-5` for `api/classify.js`: that call runs behind the 1.4s
+    farewell animation so its latency is invisible, and major-vs-minor is a real
+    judgment that shapes the tree permanently — a misjudged major is a branch
+    that never goes away. One named `MODEL` constant per file.
+  - **The two models need different request shapes, so the tuning lives with the
+    caller, not in `_claude.js`.** Haiku 4.5 **rejects `output_config.effort`
+    with a 400** and is pre-adaptive (thinking is off when the field is simply
+    omitted); Sonnet 5 has thinking on by default and accepts `effort`. The
+    shared caller omits `thinking` and `effort` unless a caller passes them.
+    Do not "tidy" that omission in `chat.js` — it is load-bearing.
+- **Phase 4 — Supabase persistence & auth: next.** `storage.js`'s signatures did
+  not change in Phase 3, so the swap should still touch one file.
 - **Phases 5 and 6 — demo mode, polish pass: skipped by choice.** Not deferred,
   not forgotten. Do not build them unless I say otherwise.
 - **Phase 7 — ship.** Backlog item to fold in: add `.gitattributes` with
