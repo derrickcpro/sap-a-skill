@@ -89,10 +89,11 @@ Then commit and push it, so the chat assistant can read it from GitHub.
   `api/chat.js`, `api/classify.js`, `api/_claude.js`, `api/_http.js`,
   `ChatScreen`, `MessageBubble`, and the wiring through `App.handleGrew`.
   Verified under `vercel dev`: a real conversation, ended the session, watched a
-  branch grow, confirmed it persisted across a refresh. Geometry and the
-  classifier's parsing are covered by `npm run check:tree` and
-  `npm run check:classify`; the key and both model ids are absent from `src/` and
-  from the production bundle. **Still uncommitted on `phase-3-chat`.**
+  branch grow, confirmed it persisted across a refresh. **Both negative cases
+  verified too** — abandoning mid-conversation saves nothing, and ending a
+  session with no messages saves nothing. Geometry and the classifier's parsing
+  are covered by `npm run check:tree` and `npm run check:classify`; the key and
+  both model ids are absent from `src/` and from the production bundle.
   - **Two models, split by where latency lands.**
     `claude-haiku-4-5-20251001` for `api/chat.js`: latency is felt in
     conversation, and a 1–3 sentence reply does not need a frontier model.
@@ -106,13 +107,24 @@ Then commit and push it, so the chat assistant can read it from GitHub.
     omitted); Sonnet 5 has thinking on by default and accepts `effort`. The
     shared caller omits `thinking` and `effort` unless a caller passes them.
     Do not "tidy" that omission in `chat.js` — it is load-bearing.
-- **Phase 4 — Supabase persistence & auth: next.** `storage.js`'s signatures did
-  not change in Phase 3, so the swap should still touch one file.
+- **Phase 4 — Supabase persistence & auth: skipped by choice.** No time before
+  interviews. The point Phase 4 would have proved is already evidenced: Phase 3
+  added an entire chat feature and required **zero edits to `storage.js`**, so
+  the storage-interface story can be told from what exists. Persistence stays
+  localStorage. Do not build it unless I say otherwise.
 - **Phases 5 and 6 — demo mode, polish pass: skipped by choice.** Not deferred,
   not forgotten. Do not build them unless I say otherwise.
-- **Phase 7 — ship.** Backlog item to fold in: add `.gitattributes` with
-  `* text=auto eol=lf`. The repo stores LF, this machine checks out CRLF, so
-  without it every file shows as modified on another machine.
+- **Phase 7 — ship: trimmed to three items, all complete.** Per-IP rate limiting
+  on both API routes (`api/_rateLimit.js`; 10/min chat, 5/min classify,
+  in-memory and therefore per-instance — a speed bump, not a wall); a README
+  with a mermaid architecture diagram, a screenshot at `docs/screenshot.png`, and
+  a Design decisions section that names each cost; and a production env-var
+  checklist for Vercel. **No `vercel.json`** — the Vite preset already covers the
+  defaults, and its absence is deliberate.
+  - Not built, per the trim: the spec's step-by-step deploy walkthrough.
+  - Backlog item still open: add `.gitattributes` with `* text=auto eol=lf`. The
+    repo stores LF, this machine checks out CRLF, so without it every file shows
+    as modified on another machine.
 
 Out of scope entirely — do not build unless asked: streaks, points, badges, any
 social feature, monthly summaries.

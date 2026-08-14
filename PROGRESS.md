@@ -9,6 +9,92 @@ every decision in this repo without re-reading the code.
 
 ---
 
+## 2026-08-13 · Phase 7 · rate limiting, README, env checklist
+
+**Phase:** Phase 7 — Ship, trimmed to three items by me · **complete**
+**Branch:** `phase-3-chat`. Still uncommitted (no git run this session).
+**Prompt I gave:** "I have interviews this week, so scope tightly and add nothing
+I didn't ask for. Trimmed Phase 7 — three things only: (1) rate limiting on
+`api/chat.js` and `api/classify.js`, per-IP, simple in-memory counter, no new
+dependency, friendly warm-amber error when exceeded, comment the limitation of
+in-memory limiting on serverless. (2) `README.md`: what SkillTree is, how to run
+it locally noting `vercel dev` is required for `/api`, a mermaid architecture
+diagram, and a Design decisions section covering sessions as the single source of
+truth, deterministic seeding, the storage module that absorbed Phase 3 with zero
+edits, and the model split — state each decision's cost. (3) A production env-var
+checklist for Vercel, and `vercel.json` if needed. Do NOT build Supabase, demo
+mode, or a polish pass." Then: lower the limits to 10/min chat and 5/min
+classify, and add a screenshot at `docs/screenshot.png`.
+
+### Changed
+
+- `api/_rateLimit.js` — new, untracked. Per-IP `Map`, fixed window, sweeps
+  expired entries above 5000 keys, throws the existing `FriendlyError(429, …)`
+- `api/chat.js` — `RATE_LIMIT` 10/min, enforced after `guardRequest`
+- `api/classify.js` — `RATE_LIMIT` 5/min; new `DECLINED` set (405, 413, 429) that
+  passes through as itself instead of becoming a fake `minor`
+- `README.md` — rewritten: screenshot, mermaid diagram, four design decisions
+  with costs, Vercel env-var table, why there is no `vercel.json`
+- `docs/.gitkeep` — new. Holds the screenshot the author will drop in
+- `CLAUDE.md` — Phase 3 negative cases recorded; Phase 4 skipped by choice;
+  Phase 7 trimmed and complete
+
+### Decisions
+
+- **Limits set low on purpose** — 10/min chat, 5/min classify. A person writing a
+  real explanation cannot reach ten messages a minute, so the tighter number
+  costs nothing in practice and the looser one bought nothing once multiplied by
+  the instance count. Cost: the author will trip it while testing rapidly, which
+  is the failure we chose.
+- **In-memory counters, no dependency.** Costs: each serverless instance keeps
+  its own `Map`, so N warm instances allow roughly N times the limit and a cold
+  start resets the count. It stops an accidental loop; it does not stop anyone
+  deliberate. Real enforcement needs Upstash or Vercel KV — a dependency and a
+  service this project does not have. Documented in `_rateLimit.js` and README.
+- **429 on classify travels back as a 429**, not as a fabricated `minor`.
+  Returning a classification we deliberately declined to perform would be a lie
+  in our own API, and `ChatScreen` already saves as `minor` on any non-ok
+  response, so the session survives either way. Cost: the rate-limit sentence
+  never reaches the user on that path, because the caller ignores the body.
+- **No `vercel.json`.** The Vite preset already detects `vite build` → `dist/`
+  and serves `api/*.js` as Node functions, and `"type": "module"` makes the ESM
+  handler signature correct. Cost: the absence is invisible — someone will wonder
+  whether it was forgotten, which is why the README says it was not.
+- **No UI change for the 429.** `ChatScreen` already renders API errors in
+  `bg-amber/25` with a Try again button, so the warm-amber requirement was
+  already met by the existing path. Cost: none I can find — a second error
+  surface would have been strictly worse.
+
+### Verified
+
+- lint: clean (`eslint .`, exit 0) · build: succeeds (166.48 kB / 54.24 kB gzip)
+- `npm run check:classify`: 14/14 · `npm run check:tree`: 6/6
+- **not verified: the rate limiter firing.** No request was made against it this
+  session — `vercel dev` was not run, and neither limit has been observed
+  rejecting anything. The logic is unexercised.
+- commits: **none.** No git commands run this session, by instruction.
+
+### Not done / next
+
+- Drop the screenshot into `docs/screenshot.png` — the README links it already,
+  so until then the image renders broken on GitHub.
+- Trip the limiter once under `vercel dev` (send 11 messages inside a minute) to
+  confirm the 429 renders in warm amber with a working Try again.
+- Commit Phase 3 + Phase 7 together and merge `phase-3-chat`.
+- `.gitattributes` (`* text=auto eol=lf`) still open from the Phase 7 backlog.
+
+### Ask Claude about
+
+- The `git status` discrepancy from the last entry is still unresolved: several
+  Phase 2 files show as modified against a commit that should contain them. Read
+  the diff before committing.
+- The limiter keys on the first `x-forwarded-for` entry, which a client can send
+  freely when a request does not pass through Vercel's proxy. On Vercel the proxy
+  overwrites it, so this is fine in production and spoofable under `vercel dev` —
+  worth knowing before quoting the limit as a security control in an interview.
+
+---
+
 ## 2026-08-13 · Phase 3 · teach-back chat, verified in browser
 
 **Phase:** Phase 3 — The conversation (`ChatScreen` + `MessageBubble` + the two
@@ -116,8 +202,10 @@ conflict rather than threading it.
   appear **zero** times in `src/` and zero times in `dist/`
 - **ran the app (by me, not the assistant): `vercel dev`, held a real
   conversation with a sapling, ended the session, watched a branch grow, and
-  confirmed it persisted across a refresh.** This is what moves Phase 3 from
-  built to complete; everything above it is command output.
+  confirmed it persisted across a refresh.** Both negative cases confirmed too:
+  abandoning mid-conversation saves nothing, and ending a session with no
+  messages saves nothing. This is what moves Phase 3 from built to complete;
+  everything above it is command output.
 - commits: **none.** Phase 3 is entirely uncommitted on `phase-3-chat`.
 
 ### Not done / next

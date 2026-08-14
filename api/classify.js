@@ -11,6 +11,21 @@
 
 import { callClaude } from './_claude.js';
 import { guardRequest, sanitizeTurns, sendError } from './_http.js';
+import { enforceRateLimit } from './_rateLimit.js';
+
+/**
+ * Five a minute. This fires once per finished session, so a person cannot reach
+ * five in a minute without abandoning four conversations. Stricter than chat
+ * because it is the more expensive call and the rarer one.
+ */
+const RATE_LIMIT = { limit: 5, windowMs: 60_000, label: 'classify' };
+
+/**
+ * Statuses that mean "we declined to do the work", as opposed to "the work
+ * failed". Those are the only ones that travel back as themselves — see the
+ * catch block for why everything else becomes a `minor`.
+ */
+const DECLINED = new Set([405, 413, 429]);
 
 /**
  * The stronger of the two models, on purpose. This call runs behind the 1.4s
@@ -48,6 +63,7 @@ productive failure. When in doubt, choose "minor".`;
 export default async function handler(req, res) {
   try {
     const body = guardRequest(req);
+    enforceRateLimit(req, RATE_LIMIT);
     const transcript = sanitizeTurns(body.transcript);
 
     // Nothing was taught, so there is nothing to classify. Still a valid
@@ -68,13 +84,20 @@ export default async function handler(req, res) {
 
     res.status(200).json(parseClassification(text));
   } catch (err) {
-    // A classifier outage must not cost someone their session. The 200 here is
-    // deliberate: the caller treats this as a successful classification of
-    // "minor" and goes on to save. The real cause is in the server log.
-    if (err?.status === 405 || err?.status === 413) {
+    // Two different situations, deliberately answered differently.
+    //
+    // If we *declined* the work — wrong method, oversized body, rate limited —
+    // say so. Returning a classification we never performed would be a lie in
+    // our own API, and the caller already treats a non-ok response by saving as
+    // `minor`, so the session survives either way.
+    if (DECLINED.has(err?.status)) {
       sendError(res, err);
       return;
     }
+
+    // If the work *failed* — API unreachable, upstream 500, unparseable output —
+    // answer `minor` with a 200. A classifier outage must not cost someone the
+    // session they just finished teaching. The real cause goes to the log.
     console.error('[classify] falling back to minor:', err?.message ?? err);
     res.status(200).json(FALLBACK);
   }

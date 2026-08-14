@@ -1,0 +1,4 @@
+Holds screenshots referenced by README.md. Git does not track empty directories,
+so this file exists only to keep the folder in the repo.
+
+Expected: screenshot.png

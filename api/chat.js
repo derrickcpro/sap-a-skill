@@ -10,6 +10,14 @@
 
 import { callClaude, FriendlyError } from './_claude.js';
 import { guardRequest, sanitizeTurns, sendError } from './_http.js';
+import { enforceRateLimit } from './_rateLimit.js';
+
+/**
+ * Ten messages a minute. Nobody writing a real explanation gets near that, so
+ * the cap only bites on a loop or a held-down Enter key. See _rateLimit.js for
+ * why an in-memory counter on serverless is a speed bump rather than a wall.
+ */
+const RATE_LIMIT = { limit: 10, windowMs: 60_000, label: 'chat' };
 
 /**
  * The faster of the two models, on purpose. Latency is felt in a conversation
@@ -41,6 +49,7 @@ const OPENING_NUDGE = '(Your owner has just walked up to your pot.)';
 export default async function handler(req, res) {
   try {
     const body = guardRequest(req);
+    enforceRateLimit(req, RATE_LIMIT);
 
     const skillName = typeof body.skillName === 'string' ? body.skillName.trim() : '';
     if (!skillName || skillName.length > SKILL_NAME_MAX) {
